@@ -37,7 +37,7 @@ enum RestTimerActivityManager {
         guard let activity = current else { return }
         current = nil
         Task {
-            await activity.end(nil, dismissalPolicy: .immediate)
+            await activity.end(using: nil, dismissalPolicy: .immediate)
         }
     }
 
