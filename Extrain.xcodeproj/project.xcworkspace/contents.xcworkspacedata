@@ -4,4 +4,13 @@
    <FileRef
       location = "self:">
    </FileRef>
+   <FileRef
+      location = "group:ExerciseProgressView.swift">
+   </FileRef>
+   <FileRef
+      location = "group:AchievementsSystem.swift">
+   </FileRef>
+   <FileRef
+      location = "group:SmartWorkoutPlanner.swift">
+   </FileRef>
 </Workspace>
