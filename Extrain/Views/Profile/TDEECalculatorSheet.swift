@@ -63,25 +63,36 @@ struct TDEECalculatorSheet: View {
     @State private var ageText: String = ""
     @State private var sex: Sex = .male
     @State private var weightText: String = ""
-    @State private var heightText: String = ""
+    @State private var heightText: String = ""       // cm (metric)
+    @State private var heightFeetText: String = ""   // ft (imperial)
+    @State private var heightInchesText: String = "" // in (imperial)
     @State private var activityLevel: ActivityLevel = .moderate
     @State private var calorieGoal: CalorieGoalMode = .maintain
     @State private var isSaving = false
 
     private var units: Units { appState.units }
-    private var weightLabel: String { units.label }
-    private var heightLabel: String { units == .kg ? "cm" : "in" }
+    private var isImperial: Bool { units == .lbs }
 
     // MARK: - TDEE Calculation (Mifflin-St Jeor)
 
     private var baseTDEE: Int? {
         guard let age = Int(ageText), age > 0, age < 120,
-              let weightDisplay = UnitsFormatter.parseDecimal(weightText), weightDisplay > 0,
-              let heightDisplay = UnitsFormatter.parseDecimal(heightText), heightDisplay > 0
+              let weightDisplay = UnitsFormatter.parseDecimal(weightText), weightDisplay > 0
         else { return nil }
 
-        let weightKg = units == .kg ? weightDisplay : weightDisplay / UnitsFormatter.lbsPerKg
-        let heightCm = units == .kg ? heightDisplay : heightDisplay * 2.54
+        let weightKg = isImperial ? weightDisplay / UnitsFormatter.lbsPerKg : weightDisplay
+
+        let heightCm: Double
+        if isImperial {
+            let feet = Double(Int(heightFeetText) ?? 0)
+            let inches = UnitsFormatter.parseDecimal(heightInchesText) ?? 0
+            let totalInches = feet * 12 + inches
+            guard totalInches > 0 else { return nil }
+            heightCm = totalInches * 2.54
+        } else {
+            guard let h = UnitsFormatter.parseDecimal(heightText), h > 0 else { return nil }
+            heightCm = h
+        }
 
         let bmr: Double = switch sex {
         case .male:   10 * weightKg + 6.25 * heightCm - 5 * Double(age) + 5
@@ -165,7 +176,7 @@ struct TDEECalculatorSheet: View {
                 Spacer()
                 NumericField(placeholder: "0", text: $weightText, keyboard: .decimalPad)
                     .frame(width: 90)
-                Text(weightLabel)
+                Text(units.label)
                     .font(.subheadline)
                     .foregroundStyle(ExTrainTheme.textTertiary)
                     .frame(width: 28, alignment: .leading)
@@ -178,12 +189,25 @@ struct TDEECalculatorSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(ExTrainTheme.textSecondary)
                 Spacer()
-                NumericField(placeholder: "0", text: $heightText, keyboard: .decimalPad)
-                    .frame(width: 90)
-                Text(heightLabel)
-                    .font(.subheadline)
-                    .foregroundStyle(ExTrainTheme.textTertiary)
-                    .frame(width: 28, alignment: .leading)
+                if isImperial {
+                    NumericField(placeholder: "0", text: $heightFeetText, keyboard: .numberPad)
+                        .frame(width: 60)
+                    Text("ft")
+                        .font(.subheadline)
+                        .foregroundStyle(ExTrainTheme.textTertiary)
+                    NumericField(placeholder: "0", text: $heightInchesText, keyboard: .decimalPad)
+                        .frame(width: 60)
+                    Text("in")
+                        .font(.subheadline)
+                        .foregroundStyle(ExTrainTheme.textTertiary)
+                } else {
+                    NumericField(placeholder: "0", text: $heightText, keyboard: .decimalPad)
+                        .frame(width: 90)
+                    Text("cm")
+                        .font(.subheadline)
+                        .foregroundStyle(ExTrainTheme.textTertiary)
+                        .frame(width: 28, alignment: .leading)
+                }
             }
         }
         .exTrainCard()
@@ -285,6 +309,13 @@ struct TDEECalculatorSheet: View {
                         .foregroundStyle(ExTrainTheme.textTertiary)
                         .padding(.top, 2)
                 }
+
+                Text("People with **higher** body fat need **fewer** calories to maintain, while those with **lower** body fat need **more**.")
+                    .font(.caption)
+                    .foregroundStyle(ExTrainTheme.textTertiary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 28)
@@ -321,14 +352,20 @@ struct TDEECalculatorSheet: View {
             weightText = UnitsFormatter.trimmedNumber(display)
         }
         if let height = profile.height {
-            let display = units == .kg ? height : height / 2.54
-            heightText = UnitsFormatter.trimmedNumber(display)
+            if isImperial {
+                let totalInches = height / 2.54
+                heightFeetText = "\(Int(totalInches / 12))"
+                let remaining = totalInches.truncatingRemainder(dividingBy: 12)
+                heightInchesText = UnitsFormatter.trimmedNumber(remaining, maxFractionDigits: 1)
+            } else {
+                heightText = UnitsFormatter.trimmedNumber(height)
+            }
         }
         if let goal = profile.goal {
             switch goal {
-            case .lose_fat:             calorieGoal = .lose
+            case .lose_fat:                    calorieGoal = .lose
             case .build_muscle, .get_stronger: calorieGoal = .gain
-            case .maintain:             calorieGoal = .maintain
+            case .maintain:                    calorieGoal = .maintain
             }
         }
     }
