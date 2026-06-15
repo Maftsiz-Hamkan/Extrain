@@ -110,6 +110,68 @@ struct EditDailyCalorieGoalSheet: View {
     }
 }
 
+// MARK: - Week start day
+
+struct EditWeekStartSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selection: WeekStartDay
+    var onSave: (WeekStartDay) -> Void
+
+    init(initialDay: WeekStartDay, onSave: @escaping (WeekStartDay) -> Void) {
+        _selection = State(initialValue: initialDay)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Weekly calorie totals on the Home screen reset on this day.")
+                    .font(.subheadline)
+                    .foregroundStyle(ExTrainTheme.textSecondary)
+                    .padding(.bottom, 4)
+
+                ForEach(WeekStartDay.allCases) { day in
+                    Button {
+                        selection = day
+                        onSave(day)
+                        Haptics.selection()
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(day.label)
+                                .font(.subheadline)
+                                .foregroundStyle(selection == day ? ExTrainTheme.accent : ExTrainTheme.textPrimary)
+                            Spacer()
+                            Image(systemName: selection == day ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selection == day ? ExTrainTheme.accent : ExTrainTheme.textTertiary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+
+                    if day != WeekStartDay.allCases.last {
+                        Divider().overlay(ExTrainTheme.separator)
+                    }
+                }
+
+                Spacer()
+            }
+            .padding(ExTrainTheme.screenPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(ExTrainTheme.background)
+            .navigationTitle("Week Starts On")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .tint(ExTrainTheme.accent)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Training goal
 
 struct EditTrainingGoalSheet: View {

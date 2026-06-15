@@ -17,6 +17,7 @@ struct ProfileView: View {
     @State private var showEditCalories = false
     @State private var showEditGoal = false
     @State private var showTDEECalculator = false
+    @State private var showEditWeekStart = false
 
     private var profile: Profile? { appState.profile }
 
@@ -86,6 +87,14 @@ struct ProfileView: View {
             .sheet(isPresented: $showTDEECalculator) {
                 TDEECalculatorSheet()
                     .environment(appState)
+            }
+            .sheet(isPresented: $showEditWeekStart) {
+                EditWeekStartSheet(initialDay: weekStart) { saved in
+                    weekStart = saved
+                    Task { await saveWeekStart(saved) }
+                }
+                .presentationDetents([.height(530)])
+                .presentationCornerRadius(24)
             }
         }
     }
@@ -171,15 +180,8 @@ struct ProfileView: View {
             Text("Weekly calorie totals on Home reset on this day.")
                 .font(.caption)
                 .foregroundStyle(ExTrainTheme.textSecondary)
-            Picker("Week starts on", selection: $weekStart) {
-                ForEach(WeekStartDay.allCases) { day in
-                    Text(day.label).tag(day)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(ExTrainTheme.accent)
-            .onChange(of: weekStart) { _, newValue in
-                Task { await saveWeekStart(newValue) }
+            editableRow(label: "Week starts on", value: weekStart.label) {
+                showEditWeekStart = true
             }
         }
         .exTrainCard()

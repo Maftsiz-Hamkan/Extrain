@@ -105,13 +105,8 @@ struct HomeView: View {
             if !isOpen { Task { await loadWeeklyCalories() } }
         }
         .navigationDestination(isPresented: $showWeeklyCalories) {
-            WeeklyCalorieDetailView(
-                weekStart: weekBounds.start,
-                weekEnd: weekBounds.end,
-                weekStartsOn: weekStart,
-                weeklyGoal: weeklyCalorieGoal
-            )
-            .environment(appState)
+            WeeklyCalorieDetailView(weekStartsOn: weekStart)
+                .environment(appState)
         }
         .onChange(of: showWeeklyCalories) { _, isOpen in
             if !isOpen { Task { await loadWeeklyCalories() } }
