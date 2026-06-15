@@ -82,7 +82,7 @@ struct ExerciseProgressDetailView: View {
     private func deltaStatTile(_ delta: Double) -> some View {
         let isPositive = delta >= 0
         let color: Color = isPositive ? .green : .red
-        let sign = isPositive ? "+" : ""
+        let sign = isPositive ? "+" : "-"
         let absStr = metric == .volume
             ? UnitsFormatter.displayVolume(abs(delta), units: appState.units, includeUnit: false)
             : UnitsFormatter.displayWeight(abs(delta), units: appState.units, includeUnit: false)
