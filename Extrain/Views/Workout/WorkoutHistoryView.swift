@@ -173,7 +173,7 @@ struct WorkoutHistoryView: View {
         if !exerciseIds.isEmpty {
             previousVolumes = await appState.workouts.previousVolume(
                 forExerciseIds: exerciseIds,
-                excludingWorkoutId: workout.id
+                before: workout.startedAt
             )
         }
         isLoading = false

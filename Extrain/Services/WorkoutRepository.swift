@@ -563,9 +563,9 @@ final class WorkoutRepository {
         }
     }
 
-    /// Most recent session volume (kg) per exercise, excluding the specified workout.
+    /// Most recent session volume (kg) per exercise, from workouts that started BEFORE the given date.
     /// Used by WorkoutHistoryView to show volume delta vs. the previous session.
-    func previousVolume(forExerciseIds ids: [UUID], excludingWorkoutId: UUID) async -> [UUID: Double] {
+    func previousVolume(forExerciseIds ids: [UUID], before date: Date) async -> [UUID: Double] {
         if isDemo { return [:] }
         let needed = Set(ids)
         guard !needed.isEmpty else { return [:] }
@@ -574,7 +574,7 @@ final class WorkoutRepository {
         async let instancesTask = cache.allWorkoutExercises()
         async let setsTask = service.fetchAllSets()
 
-        let workouts = await workoutsTask.filter { !$0.isActive && $0.id != excludingWorkoutId }
+        let workouts = await workoutsTask.filter { !$0.isActive && $0.startedAt < date }
         let rank = Dictionary(uniqueKeysWithValues: workouts.map { ($0.id, $0.endedAt ?? $0.startedAt) })
         let validWorkoutIds = Set(workouts.map(\.id))
 
