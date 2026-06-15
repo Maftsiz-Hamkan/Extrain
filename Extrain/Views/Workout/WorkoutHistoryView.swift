@@ -12,6 +12,7 @@ struct WorkoutHistoryView: View {
     @State private var workout: Workout
 
     @State private var liveExercises: [LiveExercise] = []
+    @State private var previousVolumes: [UUID: Double] = [:]
     @State private var isLoading = true
     @State private var showRename = false
 
@@ -98,6 +99,9 @@ struct WorkoutHistoryView: View {
 
     private func historyCard(_ live: LiveExercise) -> some View {
         let completed = live.sets.filter(\.completed)
+        let totalVolume = live.sets.reduce(0.0) { $0 + $1.volume }
+        let prevVolume = previousVolumes[live.exercise.id]
+
         return VStack(alignment: .leading, spacing: 10) {
             Text(appState.displayName(for: live.exercise)).font(.headline).foregroundStyle(ExTrainTheme.textPrimary)
             ForEach(completed.indices, id: \.self) { index in
@@ -119,6 +123,23 @@ struct WorkoutHistoryView: View {
             }
             if completed.isEmpty {
                 Text("No completed sets").font(.caption).foregroundStyle(ExTrainTheme.textTertiary)
+            }
+            if totalVolume > 0 {
+                Divider().padding(.top, 2)
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Total Volume")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ExTrainTheme.textTertiary)
+                        Text(UnitsFormatter.displayVolume(totalVolume, units: appState.units))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ExTrainTheme.textPrimary)
+                    }
+                    Spacer()
+                    if let prev = prevVolume, prev > 0 {
+                        VolumeDeltaBadge(currentKg: totalVolume, previousKg: prev, units: appState.units)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,6 +169,39 @@ struct WorkoutHistoryView: View {
             guard let exercise = catalog[we.exerciseId] else { return nil }
             return LiveExercise(workoutExercise: we, exercise: exercise, sets: (grouped[we.id] ?? []).sorted { $0.setIndex < $1.setIndex })
         }
+        let exerciseIds = liveExercises.map { $0.exercise.id }
+        if !exerciseIds.isEmpty {
+            previousVolumes = await appState.workouts.previousVolume(
+                forExerciseIds: exerciseIds,
+                before: workout.startedAt
+            )
+        }
         isLoading = false
+    }
+}
+
+private struct VolumeDeltaBadge: View {
+    let currentKg: Double
+    let previousKg: Double
+    let units: Units
+
+    private var delta: Double { currentKg - previousKg }
+    private var percentChange: Double { previousKg > 0 ? (delta / previousKg) * 100 : 0 }
+    private var isPositive: Bool { delta >= 0 }
+    private var color: Color { isPositive ? .green : .red }
+
+    var body: some View {
+        let pctText = (isPositive ? "+" : "") + UnitsFormatter.trimmedNumber(percentChange, maxFractionDigits: 1) + "%"
+        let absVol = UnitsFormatter.displayVolume(abs(delta), units: units, includeUnit: true)
+        let volText = (isPositive ? "+" : "-") + absVol
+
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(pctText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(color)
+            Text(volText)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(color)
+        }
     }
 }

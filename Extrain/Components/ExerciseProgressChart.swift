@@ -17,7 +17,10 @@ struct ExerciseProgressChart: View {
     }
 
     private var yAxisLabel: String {
-        metric == .estimated1RM ? "1RM" : units.label.uppercased()
+        switch metric {
+        case .estimated1RM: return "1RM"
+        case .topWeight, .volume: return units.label.uppercased()
+        }
     }
 
     var body: some View {

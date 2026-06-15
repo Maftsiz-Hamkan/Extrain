@@ -563,6 +563,46 @@ final class WorkoutRepository {
         }
     }
 
+    /// Most recent session volume (kg) per exercise, from workouts that started BEFORE the given date.
+    /// Used by WorkoutHistoryView to show volume delta vs. the previous session.
+    func previousVolume(forExerciseIds ids: [UUID], before date: Date) async -> [UUID: Double] {
+        if isDemo { return [:] }
+        let needed = Set(ids)
+        guard !needed.isEmpty else { return [:] }
+
+        async let workoutsTask = service.fetchWorkouts()
+        async let instancesTask = cache.allWorkoutExercises()
+        async let setsTask = service.fetchAllSets()
+
+        let workouts = await workoutsTask.filter { !$0.isActive && $0.startedAt < date }
+        let rank = Dictionary(uniqueKeysWithValues: workouts.map { ($0.id, $0.endedAt ?? $0.startedAt) })
+        let validWorkoutIds = Set(workouts.map(\.id))
+
+        let instances = (await instancesTask).filter {
+            needed.contains($0.exerciseId) && validWorkoutIds.contains($0.workoutId)
+        }
+        let setsByWE = Dictionary(
+            grouping: (await setsTask).filter { $0.completed && $0.setType != .warmup },
+            by: \.workoutExerciseId
+        )
+
+        var result: [UUID: Double] = [:]
+        for exerciseId in ids {
+            let sorted = instances
+                .filter { $0.exerciseId == exerciseId }
+                .sorted { (rank[$0.workoutId] ?? .distantPast) > (rank[$1.workoutId] ?? .distantPast) }
+            for instance in sorted {
+                let vol = (setsByWE[instance.id] ?? [])
+                    .reduce(0.0) { $0 + UnitsFormatter.setVolume(weight: $1.weight, reps: $1.reps) }
+                if vol > 0 {
+                    result[exerciseId] = vol
+                    break
+                }
+            }
+        }
+        return result
+    }
+
     // MARK: -
 
     private func requireClient() throws -> SupabaseClient {

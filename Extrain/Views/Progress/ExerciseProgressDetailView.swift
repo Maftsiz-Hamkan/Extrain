@@ -51,18 +51,14 @@ struct ExerciseProgressDetailView: View {
         HStack(spacing: 12) {
             statTile(
                 "Current",
-                UnitsFormatter.displayWeight(points.last?.chartValue(for: metric), units: appState.units)
+                metric.displayValue(points.last?.chartValue(for: metric), units: appState.units)
             )
             statTile(
                 "Best",
-                UnitsFormatter.displayWeight(points.map { $0.chartValue(for: metric) }.max(), units: appState.units)
+                metric.displayValue(points.map { $0.chartValue(for: metric) }.max(), units: appState.units)
             )
             if let delta = ExerciseProgressCalculator.latestDelta(from: points, metric: metric) {
-                let sign = delta >= 0 ? "+" : ""
-                statTile(
-                    "Last change",
-                    "\(sign)\(UnitsFormatter.displayWeight(abs(delta), units: appState.units, includeUnit: false)) \(appState.units.label)"
-                )
+                deltaStatTile(delta)
             }
         }
     }
@@ -75,6 +71,31 @@ struct ExerciseProgressDetailView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title.uppercased())
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(ExTrainTheme.textTertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(ExTrainTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func deltaStatTile(_ delta: Double) -> some View {
+        let isPositive = delta >= 0
+        let color: Color = isPositive ? .green : .red
+        let sign = isPositive ? "+" : ""
+        let absStr = metric == .volume
+            ? UnitsFormatter.displayVolume(abs(delta), units: appState.units, includeUnit: false)
+            : UnitsFormatter.displayWeight(abs(delta), units: appState.units, includeUnit: false)
+        let valueText = "\(sign)\(absStr) \(appState.units.label)"
+
+        return VStack(spacing: 4) {
+            Text(valueText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(color)
+                .shadow(color: color.opacity(0.7), radius: 6, x: 0, y: 0)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text("LAST CHANGE")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(ExTrainTheme.textTertiary)
         }
@@ -104,7 +125,11 @@ struct ExerciseProgressDetailView: View {
         let weight = point.setWeight(for: metric)
         let reps = point.setReps(for: metric)
 
-        if metric == .estimated1RM {
+        if metric == .volume {
+            Text(UnitsFormatter.displayVolume(point.totalVolume, units: appState.units))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ExTrainTheme.accent)
+        } else if metric == .estimated1RM {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(UnitsFormatter.displayWeight(point.estimated1RM, units: appState.units))
                     .font(.subheadline.weight(.semibold))

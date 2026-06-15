@@ -37,10 +37,15 @@ struct ExerciseDetailView: View {
             sets.compactMap(\.weight).max() ?? 0
         }
 
+        var totalVolume: Double {
+            sets.reduce(0.0) { $0 + $1.volume }
+        }
+
         func highlightValue(for metric: ProgressMetric) -> Double {
             switch metric {
             case .estimated1RM: return best1RM
             case .topWeight: return maxWeight
+            case .volume: return totalVolume
             }
         }
     }
