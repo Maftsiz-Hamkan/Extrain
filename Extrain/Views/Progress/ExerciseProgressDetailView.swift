@@ -51,18 +51,18 @@ struct ExerciseProgressDetailView: View {
         HStack(spacing: 12) {
             statTile(
                 "Current",
-                UnitsFormatter.displayWeight(points.last?.chartValue(for: metric), units: appState.units)
+                metric.displayValue(points.last?.chartValue(for: metric), units: appState.units)
             )
             statTile(
                 "Best",
-                UnitsFormatter.displayWeight(points.map { $0.chartValue(for: metric) }.max(), units: appState.units)
+                metric.displayValue(points.map { $0.chartValue(for: metric) }.max(), units: appState.units)
             )
             if let delta = ExerciseProgressCalculator.latestDelta(from: points, metric: metric) {
                 let sign = delta >= 0 ? "+" : ""
-                statTile(
-                    "Last change",
-                    "\(sign)\(UnitsFormatter.displayWeight(abs(delta), units: appState.units, includeUnit: false)) \(appState.units.label)"
-                )
+                let absStr = metric == .volume
+                    ? UnitsFormatter.displayVolume(abs(delta), units: appState.units, includeUnit: false)
+                    : UnitsFormatter.displayWeight(abs(delta), units: appState.units, includeUnit: false)
+                statTile("Last change", "\(sign)\(absStr) \(appState.units.label)")
             }
         }
     }
@@ -104,7 +104,11 @@ struct ExerciseProgressDetailView: View {
         let weight = point.setWeight(for: metric)
         let reps = point.setReps(for: metric)
 
-        if metric == .estimated1RM {
+        if metric == .volume {
+            Text(UnitsFormatter.displayVolume(point.totalVolume, units: appState.units))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ExTrainTheme.accent)
+        } else if metric == .estimated1RM {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(UnitsFormatter.displayWeight(point.estimated1RM, units: appState.units))
                     .font(.subheadline.weight(.semibold))

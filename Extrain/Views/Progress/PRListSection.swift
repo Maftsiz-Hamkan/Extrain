@@ -184,7 +184,7 @@ struct PRListSection: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(UnitsFormatter.displayWeight(pr.displayValue(for: metric), units: appState.units))
+                Text(metric.displayValue(pr.displayValue(for: metric), units: appState.units))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(ExTrainTheme.accent)
                 Text(metric.prSubtitle)
@@ -214,6 +214,8 @@ extension PRItem {
             return "from \(w) × \(bestOneRMReps)"
         case .topWeight:
             return "heaviest set logged"
+        case .volume:
+            return "best session volume"
         }
     }
 }
