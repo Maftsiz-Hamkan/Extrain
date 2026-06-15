@@ -40,7 +40,7 @@ enum ExTrainTheme {
 
     static var background: Color {
         isLight
-            ? Color(red: 0.96, green: 0.97, blue: 0.98)
+            ? Color(red: 0.90, green: 0.91, blue: 0.93)
             : Color(red: 0.04, green: 0.05, blue: 0.06)
     }
 
@@ -52,7 +52,7 @@ enum ExTrainTheme {
 
     static var surfaceElevated: Color {
         isLight
-            ? Color(red: 0.94, green: 0.95, blue: 0.97)
+            ? Color(red: 0.87, green: 0.88, blue: 0.91)
             : Color(red: 0.13, green: 0.14, blue: 0.17)
     }
 
@@ -73,11 +73,11 @@ enum ExTrainTheme {
     }
 
     static var separator: Color {
-        isLight ? Color.black.opacity(0.08) : Color.white.opacity(0.08)
+        isLight ? Color.black.opacity(0.12) : Color.white.opacity(0.08)
     }
 
     static var cardStroke: Color {
-        isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.06)
+        isLight ? Color.black.opacity(0.13) : Color.white.opacity(0.06)
     }
 
     static let danger = Color(red: 0.95, green: 0.35, blue: 0.35)
