@@ -163,6 +163,82 @@ struct EditTrainingGoalSheet: View {
     }
 }
 
+// MARK: - Nutrition calorie goal (with TDEE link)
+
+struct NutritionGoalEditSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var goalText: String
+    @State private var isSaving = false
+    @State private var showTDEE = false
+
+    init(currentGoal: Int) {
+        _goalText = State(initialValue: "\(currentGoal)")
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                NumericField(placeholder: "e.g. 2000", text: $goalText, keyboard: .numberPad)
+
+                if let daily = Int(goalText), daily > 0 {
+                    Text("Weekly target: \((daily * 7).formatted()) kcal")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ExTrainTheme.accent)
+                }
+
+                Spacer()
+
+                Divider().overlay(ExTrainTheme.separator)
+
+                Button { showTDEE = true } label: {
+                    HStack {
+                        Image(systemName: "flame.fill")
+                            .foregroundStyle(ExTrainTheme.accent)
+                        Text("Calculate with TDEE Calculator")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ExTrainTheme.accent)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(ExTrainTheme.textTertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(ExTrainTheme.screenPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(ExTrainTheme.background)
+            .navigationTitle("Daily Calories")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(isSaving || (Int(goalText) ?? 0) <= 0)
+                        .tint(ExTrainTheme.accent)
+                }
+            }
+            .sheet(isPresented: $showTDEE) {
+                TDEECalculatorSheet()
+                    .environment(appState)
+            }
+        }
+    }
+
+    private func save() async {
+        guard let value = Int(goalText), value > 0 else { return }
+        isSaving = true
+        defer { isSaving = false }
+        await ProfileFieldSaver.save(appState: appState, patch: ProfilePatch(dailyCalorieGoal: value))
+        Haptics.success()
+        dismiss()
+    }
+}
+
 // MARK: - Shared save helper
 
 enum ProfileFieldSaver {

@@ -16,6 +16,7 @@ struct ProfileView: View {
     @State private var showEditName = false
     @State private var showEditCalories = false
     @State private var showEditGoal = false
+    @State private var showTDEECalculator = false
 
     private var profile: Profile? { appState.profile }
 
@@ -82,6 +83,10 @@ struct ProfileView: View {
                     .environment(appState)
                     .presentationDetents([.medium])
             }
+            .sheet(isPresented: $showTDEECalculator) {
+                TDEECalculatorSheet()
+                    .environment(appState)
+            }
         }
     }
 
@@ -137,6 +142,25 @@ struct ProfileView: View {
                 label: "Weekly target",
                 value: "\(WeekCalendar.weeklyCalorieGoal(dailyGoal: daily).formatted()) kcal"
             )
+
+            Divider().overlay(ExTrainTheme.separator)
+
+            Button {
+                showTDEECalculator = true
+            } label: {
+                HStack {
+                    Image(systemName: "flame.fill")
+                        .foregroundStyle(ExTrainTheme.accent)
+                    Text("Calculate TDEE")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ExTrainTheme.accent)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(ExTrainTheme.textTertiary)
+                }
+            }
+            .buttonStyle(.plain)
         }
         .exTrainCard()
     }

@@ -10,8 +10,7 @@ struct NutritionView: View {
 
     @State private var entries: [FoodEntry] = []
     @State private var selectedDate = Date()
-    @State private var goalText = ""
-    @State private var editingGoal = false
+    @State private var showGoalSheet = false
 
     // Add-food form
     @State private var meal: Meal = .breakfast
@@ -126,6 +125,12 @@ struct NutritionView: View {
                 Button("Delete", role: .destructive) { Task { await delete(entry) } }
                 Button("Cancel", role: .cancel) {}
             }
+            .sheet(isPresented: $showGoalSheet) {
+                NutritionGoalEditSheet(currentGoal: goal)
+                    .environment(appState)
+                    .presentationDetents([.height(280)])
+                    .presentationCornerRadius(24)
+            }
         }
     }
 
@@ -195,28 +200,10 @@ struct NutritionView: View {
                     .font(.headline)
                     .foregroundStyle(ExTrainTheme.textPrimary)
                 Spacer()
-                if editingGoal {
-                    HStack(spacing: 8) {
-                        TextField("Goal", text: $goalText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                            .padding(8)
-                            .background(ExTrainTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
-                            .foregroundStyle(ExTrainTheme.textPrimary)
-                        Button("Save") { Task { await saveGoal() } }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ExTrainTheme.accent)
-                    }
-                } else {
-                    Button {
-                        goalText = String(goal)
-                        editingGoal = true
-                    } label: {
-                        Label("\(goal) kcal", systemImage: "pencil")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(ExTrainTheme.accent)
-                    }
+                Button { showGoalSheet = true } label: {
+                    Label("Edit", systemImage: "pencil")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(ExTrainTheme.accent)
                 }
             }
 
@@ -560,18 +547,6 @@ struct NutritionView: View {
         guard let first = parts.first, Double(first.replacingOccurrences(of: ",", with: ".")) != nil else { return nil }
         let unitPart = parts.count > 1 ? parts[1].lowercased() : "g"
         return (String(first), unitPart.contains("ml") ? "ml" : "g")
-    }
-
-    private func saveGoal() async {
-        editingGoal = false
-        guard let value = Int(goalText), value > 0 else { return }
-        guard appState.supabase.isConfigured else { return }
-        do {
-            try await appState.supabase.updateProfileFields(ProfilePatch(dailyCalorieGoal: value))
-            await appState.reloadProfile()
-        } catch {
-            appState.handle(error)
-        }
     }
 
     /// Prefill the add-food form from a scanned product. Builds a per-100
