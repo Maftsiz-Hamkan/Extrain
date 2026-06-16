@@ -22,15 +22,21 @@ struct SwipeToDelete<Content: View>: View {
     var onTap: (() -> Void)? = nil
     @ViewBuilder var content: Content
 
+    @State private var resetToken = 0
+
     var body: some View {
         SwipeToDeleteRepresentable(
             onDelete: onDelete,
             handle: handle,
             onTap: onTap,
+            resetToken: resetToken,
             content: content
         )
         .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
+        .onDisappear {
+            resetToken += 1
+        }
     }
 }
 
@@ -40,6 +46,7 @@ private struct SwipeToDeleteRepresentable<Content: View>: UIViewRepresentable {
     var onDelete: () -> Void
     var handle: SwipeToDeleteHandle
     var onTap: (() -> Void)?
+    var resetToken: Int
     var content: Content
 
     func makeCoordinator() -> Coordinator {
@@ -51,6 +58,7 @@ private struct SwipeToDeleteRepresentable<Content: View>: UIViewRepresentable {
         row.onDelete = { onDelete() }
         row.onTap = onTap
         row.setHandle(handle)
+        row.lastResetToken = resetToken
 
         let hosting = UIHostingController(rootView: content)
         hosting.view.backgroundColor = .clear
@@ -66,6 +74,7 @@ private struct SwipeToDeleteRepresentable<Content: View>: UIViewRepresentable {
         row.onTap = onTap
         row.setHandle(handle)
         row.updateInteractionCallbacks()
+        row.resetIfNeeded(resetToken)
         context.coordinator.hosting?.rootView = content
         row.setNeedsLayout()
         row.invalidateIntrinsicContentSize()
@@ -91,8 +100,11 @@ private enum SwipeRowHandleMode: Equatable {
 }
 
 private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
+    private static weak var openRow: SwipeRowUIView?
+
     var onDelete: (() -> Void)?
     var onTap: (() -> Void)?
+    var lastResetToken = 0
 
     private let actionWidth: CGFloat = 76
     private let actionCornerRadius: CGFloat = ExTrainTheme.cornerRadius
@@ -260,6 +272,12 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         updateTapEnabled()
     }
 
+    func resetIfNeeded(_ resetToken: Int) {
+        guard resetToken != lastResetToken else { return }
+        lastResetToken = resetToken
+        close(animated: false)
+    }
+
     private func updateTapEnabled() {
         if usesHandleStrip {
             tapGesture.isEnabled = isOpen
@@ -293,6 +311,7 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
 
         switch gesture.state {
         case .began:
+            closeOpenRowIfNeeded()
             panStartOffset = currentOffset
             contentContainer.layer.removeAllAnimations()
             deleteBackground.layer.removeAllAnimations()
@@ -312,6 +331,7 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         if isOpen {
             close(animated: true)
         } else {
+            closeOpenRowIfNeeded()
             onTap?()
         }
     }
@@ -320,6 +340,13 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         Haptics.medium()
         onDelete?()
         close(animated: false)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            close(animated: false)
+        }
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -381,7 +408,18 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
             CATransaction.commit()
         }
 
+        if isOpen {
+            Self.openRow = self
+        } else if Self.openRow === self {
+            Self.openRow = nil
+        }
+
         updateTapEnabled()
+    }
+
+    private func closeOpenRowIfNeeded() {
+        guard let openRow = Self.openRow, openRow !== self else { return }
+        openRow.close(animated: true)
     }
 
     private func updateContentMasks(revealProgress: CGFloat) {
@@ -464,6 +502,9 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
 
     private func close(animated: Bool) {
         isOpen = false
+        if Self.openRow === self {
+            Self.openRow = nil
+        }
         guard animated else {
             applyOffset(0)
             currentOffset = 0
