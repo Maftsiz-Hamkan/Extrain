@@ -95,10 +95,14 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
     var onTap: (() -> Void)?
 
     private let actionWidth: CGFloat = 76
+    private let actionCornerRadius: CGFloat = ExTrainTheme.cornerRadius
 
     private let deleteBackground = UIView()
     private let deleteButton = UIButton(type: .system)
     private let contentContainer = UIView()
+    private let contentContainerMask = CAShapeLayer()
+    private let contentBackingView = UIView()
+    private let contentBackingMask = CAShapeLayer()
 
     private var contentView: UIView?
     private var deleteBackgroundLeading: NSLayoutConstraint?
@@ -162,7 +166,7 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         contentView?.removeFromSuperview()
         contentView = view
         view.translatesAutoresizingMaskIntoConstraints = false
-        contentContainer.addSubview(view)
+        contentContainer.insertSubview(view, aboveSubview: contentBackingView)
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             view.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
@@ -179,6 +183,9 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         deleteBackground.backgroundColor = UIColor(red: 0.95, green: 0.35, blue: 0.35, alpha: 1)
         deleteBackground.translatesAutoresizingMaskIntoConstraints = false
         deleteBackground.isHidden = true
+        deleteBackground.layer.cornerRadius = actionCornerRadius
+        deleteBackground.layer.cornerCurve = .continuous
+        deleteBackground.layer.masksToBounds = true
         addSubview(deleteBackground)
 
         var config = UIButton.Configuration.plain()
@@ -192,11 +199,18 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
 
         contentContainer.backgroundColor = .clear
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        contentContainer.layer.mask = contentContainerMask
         addSubview(contentContainer)
+
+        contentBackingView.backgroundColor = UIColor(ExTrainTheme.surface)
+        contentBackingView.translatesAutoresizingMaskIntoConstraints = false
+        contentBackingView.isHidden = true
+        contentBackingView.layer.mask = contentBackingMask
+        contentContainer.addSubview(contentBackingView)
 
         deleteBackgroundLeading = deleteBackground.leadingAnchor.constraint(equalTo: leadingAnchor)
         deleteBackgroundTrailing = deleteBackground.trailingAnchor.constraint(equalTo: trailingAnchor)
-        deleteBackgroundWidth = deleteBackground.widthAnchor.constraint(equalToConstant: 0)
+        deleteBackgroundWidth = deleteBackground.widthAnchor.constraint(equalToConstant: actionWidth)
         deleteButtonLeading = deleteButton.leadingAnchor.constraint(equalTo: leadingAnchor)
         deleteButtonTrailing = deleteButton.trailingAnchor.constraint(equalTo: trailingAnchor)
 
@@ -212,6 +226,11 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
             contentContainer.trailingAnchor.constraint(equalTo: trailingAnchor),
             contentContainer.topAnchor.constraint(equalTo: topAnchor),
             contentContainer.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            contentBackingView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            contentBackingView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            contentBackingView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            contentBackingView.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
         ])
 
         contentContainer.addGestureRecognizer(panGesture)
@@ -221,11 +240,20 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         applyOffset(0)
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateContentMasks(revealProgress: min(1, abs(currentOffset) / actionWidth))
+    }
+
     private func updateDeleteSideConstraints() {
         deleteBackgroundLeading?.isActive = isLeading
         deleteBackgroundTrailing?.isActive = !isLeading
         deleteButtonLeading?.isActive = isLeading
         deleteButtonTrailing?.isActive = !isLeading
+
+        deleteBackground.layer.maskedCorners = isLeading
+            ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+            : [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
     }
 
     func updateInteractionCallbacks() {
@@ -336,9 +364,12 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         isOpen = isLeading ? offset > actionWidth * 0.5 : offset < -actionWidth * 0.5
 
         let revealWidth = min(actionWidth, abs(offset))
-        deleteBackgroundWidth?.constant = revealWidth
+        let revealProgress = revealWidth / actionWidth
+        deleteBackgroundWidth?.constant = actionWidth
         deleteBackground.isHidden = revealWidth < 0.5
         deleteButton.isHidden = !isOpen
+        contentBackingView.isHidden = revealWidth < 0.5
+        updateContentMasks(revealProgress: revealProgress)
 
         if disableActions {
             CATransaction.begin()
@@ -350,6 +381,57 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         updateTapEnabled()
+    }
+
+    private func updateContentMasks(revealProgress: CGFloat) {
+        let activeRadius = actionCornerRadius * (1 - revealProgress)
+        let leadingRadius = isLeading ? activeRadius : actionCornerRadius
+        let trailingRadius = isLeading ? actionCornerRadius : activeRadius
+
+        contentContainerMask.frame = contentContainer.bounds
+        contentContainerMask.path = roundedRectPath(
+            in: contentContainer.bounds,
+            topLeft: leadingRadius,
+            topRight: trailingRadius,
+            bottomLeft: leadingRadius,
+            bottomRight: trailingRadius
+        ).cgPath
+
+        contentBackingMask.frame = contentBackingView.bounds
+        contentBackingMask.path = roundedRectPath(
+            in: contentBackingView.bounds,
+            topLeft: leadingRadius,
+            topRight: trailingRadius,
+            bottomLeft: leadingRadius,
+            bottomRight: trailingRadius
+        ).cgPath
+    }
+
+    private func roundedRectPath(
+        in rect: CGRect,
+        topLeft: CGFloat,
+        topRight: CGFloat,
+        bottomLeft: CGFloat,
+        bottomRight: CGFloat
+    ) -> UIBezierPath {
+        let maxRadius = min(rect.width, rect.height) / 2
+        let topLeft = min(topLeft, maxRadius)
+        let topRight = min(topRight, maxRadius)
+        let bottomLeft = min(bottomLeft, maxRadius)
+        let bottomRight = min(bottomRight, maxRadius)
+
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: rect.minX + topLeft, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - topRight, y: rect.minY))
+        path.addArcIfNeeded(center: CGPoint(x: rect.maxX - topRight, y: rect.minY + topRight), radius: topRight, startAngle: -.pi / 2, endAngle: 0)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - bottomRight))
+        path.addArcIfNeeded(center: CGPoint(x: rect.maxX - bottomRight, y: rect.maxY - bottomRight), radius: bottomRight, startAngle: 0, endAngle: .pi / 2)
+        path.addLine(to: CGPoint(x: rect.minX + bottomLeft, y: rect.maxY))
+        path.addArcIfNeeded(center: CGPoint(x: rect.minX + bottomLeft, y: rect.maxY - bottomLeft), radius: bottomLeft, startAngle: .pi / 2, endAngle: .pi)
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + topLeft))
+        path.addArcIfNeeded(center: CGPoint(x: rect.minX + topLeft, y: rect.minY + topLeft), radius: topLeft, startAngle: .pi, endAngle: .pi * 1.5)
+        path.close()
+        return path
     }
 
     private func settle(projected: CGFloat, velocity: CGFloat) {
@@ -393,4 +475,94 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
             self.currentOffset = 0
         }
     }
+}
+
+private extension UIBezierPath {
+    func addArcIfNeeded(center: CGPoint, radius: CGFloat, startAngle: CGFloat, endAngle: CGFloat) {
+        guard radius > 0 else { return }
+        addArc(withCenter: center, radius: radius, startAngle: startAngle, endAngle: endAngle, clockwise: true)
+    }
+}
+
+private struct SwipeToDeletePreviewRow: View {
+    let title: String
+    let detail: String
+    let handle: SwipeToDeleteHandle
+
+    var body: some View {
+        SwipeToDelete(
+            onDelete: {},
+            handle: handle,
+            onTap: {}
+        ) {
+            HStack(spacing: 12) {
+                Image(systemName: "dumbbell.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(ExTrainTheme.accentGradient))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(ExTrainTheme.textPrimary)
+
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(ExTrainTheme.textSecondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.left")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(ExTrainTheme.textTertiary)
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: ExTrainTheme.smallCornerRadius, style: .continuous)
+                    .fill(ExTrainTheme.surface)
+            )
+        }
+    }
+}
+
+private struct SwipeToDeletePreview: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Swipe To Delete")
+                .font(.title2.bold())
+                .foregroundStyle(ExTrainTheme.textPrimary)
+
+            VStack(spacing: 12) {
+                SwipeToDeletePreviewRow(
+                    title: "Full row swipe",
+                    detail: "Swipe left anywhere on the row",
+                    handle: .trailingFullRow
+                )
+
+                SwipeToDeletePreviewRow(
+                    title: "Trailing handle",
+                    detail: "Swipe from the right edge",
+                    handle: .trailingHandle(width: 72)
+                )
+
+                SwipeToDeletePreviewRow(
+                    title: "Leading handle",
+                    detail: "Swipe from the left edge",
+                    handle: .leading(width: 72)
+                )
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(ExTrainTheme.screenPadding)
+        .frame(width: 393, height: 360, alignment: .topLeading)
+        .background(ExTrainTheme.background)
+        .preferredColorScheme(ExTrainTheme.preference.colorScheme)
+    }
+}
+
+#Preview("Swipe To Delete") {
+    SwipeToDeletePreview()
 }
