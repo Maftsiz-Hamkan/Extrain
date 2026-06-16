@@ -272,6 +272,6 @@ struct WorkoutRowView: View {
                     .foregroundStyle(ExTrainTheme.textTertiary)
             }
         }
-        .exTrainCard()
+        .exTrainCard(showsStroke: false)
     }
 }

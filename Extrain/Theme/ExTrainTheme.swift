@@ -123,6 +123,7 @@ enum ExTrainTheme {
 
 private struct ExTrainCard: ViewModifier {
     var padding: CGFloat = ExTrainTheme.cardPadding
+    var showsStroke = true
 
     func body(content: Content) -> some View {
         content
@@ -132,8 +133,12 @@ private struct ExTrainCard: ViewModifier {
                     .fill(ExTrainTheme.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: ExTrainTheme.cornerRadius, style: .continuous)
-                    .stroke(ExTrainTheme.cardStroke, lineWidth: 1)
+                Group {
+                    if showsStroke {
+                        RoundedRectangle(cornerRadius: ExTrainTheme.cornerRadius, style: .continuous)
+                            .stroke(ExTrainTheme.cardStroke, lineWidth: 1)
+                    }
+                }
             )
     }
 }
@@ -148,8 +153,8 @@ private struct ExTrainScreen: ViewModifier {
 
 extension View {
     /// Wraps content in a standard rounded, bordered card surface.
-    func exTrainCard(padding: CGFloat = ExTrainTheme.cardPadding) -> some View {
-        modifier(ExTrainCard(padding: padding))
+    func exTrainCard(padding: CGFloat = ExTrainTheme.cardPadding, showsStroke: Bool = true) -> some View {
+        modifier(ExTrainCard(padding: padding, showsStroke: showsStroke))
     }
 
     /// Applies the screen background + accent tint for the active theme.

@@ -363,9 +363,10 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         currentOffset = offset
         isOpen = isLeading ? offset > actionWidth * 0.5 : offset < -actionWidth * 0.5
 
-        let revealWidth = min(actionWidth, abs(offset))
+        let dragWidth = abs(offset)
+        let revealWidth = min(actionWidth, dragWidth)
         let revealProgress = revealWidth / actionWidth
-        deleteBackgroundWidth?.constant = actionWidth
+        deleteBackgroundWidth?.constant = max(actionWidth, dragWidth)
         deleteBackground.isHidden = revealWidth < 0.5
         deleteButton.isHidden = !isOpen
         contentBackingView.isHidden = revealWidth < 0.5

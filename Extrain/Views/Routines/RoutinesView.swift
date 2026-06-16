@@ -81,7 +81,7 @@ struct RoutinesView: View {
             Spacer()
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(ExTrainTheme.textTertiary)
         }
-        .exTrainCard()
+        .exTrainCard(showsStroke: false)
     }
 
     private var deleteBinding: Binding<Bool> {

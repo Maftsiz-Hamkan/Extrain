@@ -113,7 +113,7 @@ struct RoutineDetailView: View {
             }
             Spacer()
         }
-        .exTrainCard()
+        .exTrainCard(showsStroke: false)
         .contextMenu {
             Button {
                 exerciseToRename = item.exercise
