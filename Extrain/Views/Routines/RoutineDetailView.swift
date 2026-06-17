@@ -66,6 +66,12 @@ struct RoutineDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button {
+                        showPicker = true
+                    } label: {
+                        Label("Edit Routine", systemImage: "pencil")
+                    }
+
                     Button(role: .destructive) {
                         showDeleteConfirm = true
                     } label: {
