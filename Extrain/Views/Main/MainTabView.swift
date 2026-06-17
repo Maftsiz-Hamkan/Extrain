@@ -2,7 +2,7 @@
 //  MainTabView.swift
 //  Extrain
 //
-//  Native 5-tab layout. The live workout is presented over everything via a
+//  Native tab layout. The live workout is presented over everything via a
 //  full-screen cover driven by appState.liveWorkoutId. Profile lives on Home.
 //
 
@@ -28,10 +28,6 @@ struct MainTabView: View {
             WorkoutHubView()
                 .tag(AppTab.workout)
                 .tabItem { Label(AppTab.workout.title, systemImage: AppTab.workout.systemImage) }
-
-            ExercisesView()
-                .tag(AppTab.exercises)
-                .tabItem { Label(AppTab.exercises.title, systemImage: AppTab.exercises.systemImage) }
 
             ProgressHubView()
                 .tag(AppTab.progress)

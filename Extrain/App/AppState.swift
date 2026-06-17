@@ -16,14 +16,13 @@ extension UUID: @retroactive Identifiable {
 }
 
 enum AppTab: Int, Hashable, CaseIterable {
-    case home, nutrition, workout, exercises, progress
+    case home, nutrition, workout, progress
 
     var title: String {
         switch self {
         case .home: return "Home"
         case .nutrition: return "Nutrition"
         case .workout: return "Workout"
-        case .exercises: return "Exercises"
         case .progress: return "Progress"
         }
     }
@@ -33,7 +32,6 @@ enum AppTab: Int, Hashable, CaseIterable {
         case .home: return "house.fill"
         case .nutrition: return "fork.knife"
         case .workout: return "dumbbell.fill"
-        case .exercises: return "list.bullet.rectangle.fill"
         case .progress: return "chart.line.uptrend.xyaxis"
         }
     }

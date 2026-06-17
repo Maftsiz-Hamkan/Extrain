@@ -12,6 +12,7 @@ struct WorkoutHubView: View {
     @State private var isStarting = false
     @State private var showDiscardConfirm = false
     @State private var showRoutines = false
+    @State private var showExercises = false
     @State private var workoutToDelete: Workout?
     @State private var selectedWorkout: Workout?
 
@@ -28,6 +29,8 @@ struct WorkoutHubView: View {
                         activeCard(active)
                     }
 
+                    exerciseLibraryButton
+
                     startCard
 
                     routinesSection
@@ -40,6 +43,9 @@ struct WorkoutHubView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showRoutines) {
                 RoutinesView().environment(appState)
+            }
+            .navigationDestination(isPresented: $showExercises) {
+                ExercisesView().environment(appState)
             }
             .navigationDestination(item: $selectedWorkout) { workout in
                 WorkoutHistoryView(workout: workout).environment(appState)
@@ -94,6 +100,39 @@ struct WorkoutHubView: View {
             RoundedRectangle(cornerRadius: ExTrainTheme.cornerRadius, style: .continuous)
                 .stroke(ExTrainTheme.accent.opacity(0.4), lineWidth: 1.5)
         )
+    }
+
+    private var exerciseLibraryButton: some View {
+        Button {
+            Haptics.tap()
+            showExercises = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "list.bullet.rectangle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(ExTrainTheme.accent)
+                    .frame(width: 30, height: 30)
+                    .background(ExTrainTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                Text("Exercises")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ExTrainTheme.textPrimary)
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ExTrainTheme.textTertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(ExTrainTheme.surface, in: RoundedRectangle(cornerRadius: ExTrainTheme.smallCornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: ExTrainTheme.smallCornerRadius, style: .continuous)
+                    .stroke(ExTrainTheme.cardStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var startCard: some View {
