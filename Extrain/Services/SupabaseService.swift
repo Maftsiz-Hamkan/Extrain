@@ -249,6 +249,24 @@ final class SupabaseService {
         }
     }
 
+    // Editing the row affects all history/routines automatically — they reference the exercise by id.
+    func updateExercise(id: UUID, name: String, muscleGroup: MuscleGroup, equipment: String?, instructions: String?) async throws {
+        let client = try requireClient()
+        let payload = ExercisePatch(name: name, muscleGroup: muscleGroup, equipment: equipment, instructions: instructions)
+        try await client
+            .from("exercises")
+            .update(payload)
+            .eq("id", value: id.uuidString)
+            .execute()
+        if var existing = await cache.exercises().first(where: { $0.id == id }) {
+            existing.name = name
+            existing.muscleGroup = muscleGroup
+            existing.equipment = equipment
+            existing.instructions = instructions
+            await cache.upsertExercise(existing)
+        }
+    }
+
     // MARK: - Routines
 
     func fetchRoutines() async -> [Routine] {
@@ -957,6 +975,20 @@ struct FavoriteMealPatch: Encodable, Sendable {
 
 struct ExerciseNamePatch: Encodable, Sendable {
     var name: String
+}
+
+struct ExercisePatch: Encodable, Sendable {
+    var name: String
+    var muscleGroup: MuscleGroup
+    var equipment: String?
+    var instructions: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case muscleGroup = "muscle_group"
+        case equipment
+        case instructions
+    }
 }
 
 struct ExercisePreferenceUpsert: Encodable, Sendable {

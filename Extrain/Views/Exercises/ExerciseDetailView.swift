@@ -69,22 +69,30 @@ struct ExerciseDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Rename") { showRename = true }.tint(ExTrainTheme.accent)
+                    Button(exercise.isSystem ? "Rename" : "Edit") { showRename = true }.tint(ExTrainTheme.accent)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }.tint(ExTrainTheme.accent)
                 }
             }
             .sheet(isPresented: $showRename) {
-                RenameExerciseSheet(
-                    exercise: exercise,
-                    initialName: appState.displayName(for: exercise)
-                ) {
-                    await refreshExercise()
-                    await loadHistory()
+                if exercise.isSystem {
+                    RenameExerciseSheet(
+                        exercise: exercise,
+                        initialName: appState.displayName(for: exercise)
+                    ) {
+                        await refreshExercise()
+                        await loadHistory()
+                    }
+                    .environment(appState)
+                    .presentationDetents([.medium])
+                } else {
+                    CreateExerciseView(editing: exercise) {
+                        await refreshExercise()
+                        await loadHistory()
+                    }
+                    .environment(appState)
                 }
-                .environment(appState)
-                .presentationDetents([.medium])
             }
             .task { await loadHistory() }
         }

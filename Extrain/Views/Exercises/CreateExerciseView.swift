@@ -8,13 +8,23 @@ import SwiftUI
 struct CreateExerciseView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    var editing: Exercise?
     var onCreated: () async -> Void
 
-    @State private var name = ""
-    @State private var group: MuscleGroup = .chest
-    @State private var equipment = ""
-    @State private var instructions = ""
+    @State private var name: String
+    @State private var group: MuscleGroup
+    @State private var equipment: String
+    @State private var instructions: String
     @State private var isWorking = false
+
+    init(editing: Exercise? = nil, onCreated: @escaping () async -> Void) {
+        self.editing = editing
+        self.onCreated = onCreated
+        _name = State(initialValue: editing?.name ?? "")
+        _group = State(initialValue: editing?.muscleGroup ?? .chest)
+        _equipment = State(initialValue: editing?.equipment ?? "")
+        _instructions = State(initialValue: editing?.instructions ?? "")
+    }
 
     var body: some View {
         NavigationStack {
@@ -36,14 +46,20 @@ struct CreateExerciseView: View {
                     field("Equipment") { NumericField(placeholder: "e.g. Barbell", text: $equipment, keyboard: .default) }
                     field("Instructions") { NumericField(placeholder: "Optional", text: $instructions, keyboard: .default) }
 
-                    PrimaryButton(title: "Create Exercise", isLoading: isWorking, isEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                    if editing != nil {
+                        Text("Changes apply everywhere — routines, live workouts, and past history.")
+                            .font(.caption)
+                            .foregroundStyle(ExTrainTheme.textSecondary)
+                    }
+
+                    PrimaryButton(title: editing == nil ? "Create Exercise" : "Save Changes", isLoading: isWorking, isEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
                         Task { await create() }
                     }
                 }
                 .padding(ExTrainTheme.screenPadding)
             }
             .background(ExTrainTheme.background)
-            .navigationTitle("New Exercise")
+            .navigationTitle(editing == nil ? "New Exercise" : "Edit Exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -66,12 +82,22 @@ struct CreateExerciseView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            _ = try await appState.supabase.createExercise(
-                name: trimmed,
-                muscleGroup: group,
-                equipment: equipment.isEmpty ? nil : equipment,
-                instructions: instructions.isEmpty ? nil : instructions
-            )
+            if let editing {
+                try await appState.supabase.updateExercise(
+                    id: editing.id,
+                    name: trimmed,
+                    muscleGroup: group,
+                    equipment: equipment.isEmpty ? nil : equipment,
+                    instructions: instructions.isEmpty ? nil : instructions
+                )
+            } else {
+                _ = try await appState.supabase.createExercise(
+                    name: trimmed,
+                    muscleGroup: group,
+                    equipment: equipment.isEmpty ? nil : equipment,
+                    instructions: instructions.isEmpty ? nil : instructions
+                )
+            }
             Haptics.success()
             await onCreated()
             dismiss()

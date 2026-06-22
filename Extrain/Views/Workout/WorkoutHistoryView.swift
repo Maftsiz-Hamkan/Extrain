@@ -172,13 +172,6 @@ struct WorkoutHistoryView: View {
                 before: workout.startedAt
             )
         }
-        let exerciseIds = liveExercises.map { $0.exercise.id }
-        if !exerciseIds.isEmpty {
-            previousVolumes = await appState.workouts.previousVolume(
-                forExerciseIds: exerciseIds,
-                before: workout.startedAt
-            )
-        }
         isLoading = false
     }
 }
