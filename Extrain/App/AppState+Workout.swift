@@ -161,6 +161,8 @@ extension AppState {
     func clearActiveWorkout() {
         minimizedWorkout = nil
         liveWorkoutId = nil
+        // Completed-workout data changed — invalidate memoized PR/stat reads.
+        workoutDataVersion += 1
         Task { await refreshPendingOfflineCount() }
     }
 

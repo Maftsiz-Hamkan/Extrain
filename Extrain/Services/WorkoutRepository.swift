@@ -19,10 +19,10 @@ final class WorkoutRepository {
     private let syncEngine: OfflineSyncEngine
     private var client: SupabaseClient? { service.client }
 
-    // In-memory store for demo mode (no Supabase configured).
-    private var memWorkouts: [UUID: Workout] = [:]
-    private var memExercises: [UUID: [WorkoutExercise]] = [:]   // keyed by workout id
-    private var memSets: [UUID: [WorkoutSet]] = [:]             // keyed by workout_exercise id
+    // In-memory store for demo mode (no Supabase configured). Encapsulated in a
+    // dedicated backend so demo bookkeeping lives in one place rather than being
+    // scattered across every mutation.
+    private let demo: InMemoryWorkoutBackend = InMemoryWorkoutBackend()
 
     init(service: SupabaseService, cache: LocalDataCache, syncEngine: OfflineSyncEngine) {
         self.service = service
@@ -39,7 +39,7 @@ final class WorkoutRepository {
     // MARK: - Reads (live workout)
 
     func loadWorkout(id: UUID) async -> Workout? {
-        if isDemo { return memWorkouts[id] }
+        if isDemo { return demo.workout(id: id) }
         if await isOnline(), let client {
             do {
                 let workout: Workout = try await client
@@ -61,20 +61,20 @@ final class WorkoutRepository {
     /// The single in-progress workout, if any.
     func activeWorkout() async -> Workout? {
         if isDemo {
-            return memWorkouts.values.first(where: { $0.isActive })
+            return demo.activeWorkout()
         }
         let all = await service.fetchWorkouts()
         return all.first(where: { $0.isActive })
     }
 
     func loadExercises(workoutId: UUID) async -> [WorkoutExercise] {
-        if isDemo { return (memExercises[workoutId] ?? []).sorted { $0.position < $1.position } }
+        if isDemo { return demo.exercises(workoutId: workoutId) }
         return await service.fetchWorkoutExercises(workoutId: workoutId)
     }
 
     func loadSets(workoutExerciseIds: [UUID]) async -> [WorkoutSet] {
         if isDemo {
-            return workoutExerciseIds.flatMap { memSets[$0] ?? [] }.sorted { $0.setIndex < $1.setIndex }
+            return demo.sets(workoutExerciseIds: workoutExerciseIds)
         }
         return await service.fetchSets(workoutExerciseIds: workoutExerciseIds)
     }
@@ -97,7 +97,7 @@ final class WorkoutRepository {
         )
 
         if isDemo {
-            memWorkouts[workout.id] = workout
+            demo.insert(workout)
             return workout
         }
 
@@ -143,7 +143,7 @@ final class WorkoutRepository {
         }
 
         if isDemo {
-            memWorkouts[workout.id] = updated
+            demo.replace(updated)
             return
         }
 
@@ -167,9 +167,9 @@ final class WorkoutRepository {
         guard !trimmed.isEmpty else { return }
 
         if isDemo {
-            if var w = memWorkouts[id] {
+            if var w = demo.workout(id: id) {
                 w.name = trimmed
-                memWorkouts[id] = w
+                demo.replace(w)
             }
             return
         }
@@ -195,13 +195,13 @@ final class WorkoutRepository {
 
     func finishWorkout(id: UUID, name: String?, notes: String?, durationSeconds: Int, totalVolume: Double) async throws {
         if isDemo {
-            if var w = memWorkouts[id] {
+            if var w = demo.workout(id: id) {
                 w.name = name
                 w.notes = notes
                 w.endedAt = Date()
                 w.durationSeconds = durationSeconds
                 w.totalVolume = totalVolume
-                memWorkouts[id] = w
+                demo.replace(w)
             }
             return
         }
@@ -214,6 +214,9 @@ final class WorkoutRepository {
             cached.totalVolume = totalVolume
             await cache.upsertWorkout(cached)
         }
+        // Terminal event — make the finished state durable immediately rather
+        // than waiting for the debounced write.
+        await cache.flush()
 
         let payload = WorkoutFinishPatch(
             name: name,
@@ -238,13 +241,12 @@ final class WorkoutRepository {
 
     func discardWorkout(id: UUID) async throws {
         if isDemo {
-            for we in memExercises[id] ?? [] { memSets[we.id] = nil }
-            memExercises[id] = nil
-            memWorkouts[id] = nil
+            demo.discard(id: id)
             return
         }
 
         await cache.deleteWorkout(id: id)
+        await cache.flush() // terminal event — persist the deletion now
         if await isOnline() {
             let client = try requireClient()
             do {
@@ -268,7 +270,7 @@ final class WorkoutRepository {
     ) async throws -> WorkoutExercise {
         let we = WorkoutExercise(id: UUID(), workoutId: workoutId, exerciseId: exerciseId, position: position, notes: nil)
         if isDemo {
-            memExercises[workoutId, default: []].append(we)
+            demo.addExercise(we, workoutId: workoutId)
             return we
         }
 
@@ -301,8 +303,7 @@ final class WorkoutRepository {
 
     func deleteExercise(workoutId: UUID, workoutExerciseId: UUID) async throws {
         if isDemo {
-            memExercises[workoutId]?.removeAll { $0.id == workoutExerciseId }
-            memSets[workoutExerciseId] = nil
+            demo.deleteExercise(workoutId: workoutId, workoutExerciseId: workoutExerciseId)
             return
         }
 
@@ -341,7 +342,7 @@ final class WorkoutRepository {
             completed: false
         )
         if isDemo {
-            memSets[workoutExerciseId, default: []].append(set)
+            demo.addSet(set)
             return set
         }
 
@@ -382,9 +383,7 @@ final class WorkoutRepository {
 
     func updateSet(_ set: WorkoutSet) async throws {
         if isDemo {
-            if let idx = memSets[set.workoutExerciseId]?.firstIndex(where: { $0.id == set.id }) {
-                memSets[set.workoutExerciseId]?[idx] = set
-            }
+            demo.updateSet(set)
             return
         }
 
@@ -411,7 +410,7 @@ final class WorkoutRepository {
 
     func deleteSet(_ set: WorkoutSet) async throws {
         if isDemo {
-            memSets[set.workoutExerciseId]?.removeAll { $0.id == set.id }
+            demo.deleteSet(set)
             return
         }
 
@@ -438,37 +437,27 @@ final class WorkoutRepository {
     }
 
     /// Last logged sets for an exercise from any completed workout (most recent first).
+    ///
+    /// Routed through the batch implementation, which performs a single set fetch
+    /// and matches in memory — this replaces the previous N+1 that did one
+    /// `loadSets` round-trip per workout instance.
     func previousSetValues(forExerciseId exerciseId: UUID) async -> [PreviousSetValues]? {
-        if isDemo {
-            return demoPreviousSetValues(forExerciseId: exerciseId)
-        }
-
-        let instances = await service.fetchWorkoutExercises(exerciseId: exerciseId)
-        guard !instances.isEmpty else { return nil }
-
-        let workouts = await service.fetchWorkouts().filter { !$0.isActive }
-        let workoutRank = Dictionary(
-            uniqueKeysWithValues: workouts.map { ($0.id, $0.endedAt ?? $0.startedAt) }
-        )
-
-        let sortedInstances = instances.sorted { lhs, rhs in
-            let left = workoutRank[lhs.workoutId] ?? .distantPast
-            let right = workoutRank[rhs.workoutId] ?? .distantPast
-            return left > right
-        }
-
-        for instance in sortedInstances {
-            guard workouts.contains(where: { $0.id == instance.workoutId }) else { continue }
-            let sets = await loadSets(workoutExerciseIds: [instance.id])
-            let values = orderedSetValues(from: sets)
-            if Self.hasMeaningfulValues(values) {
-                return values
-            }
-        }
-        return nil
+        await previousSetValues(forExerciseIds: [exerciseId])[exerciseId]
     }
 
     /// Batch lookup — one fetch for workouts + sets, then match in memory.
+    ///
+    /// TODO(perf): this pulls the user's full completed-set history to find the
+    /// most recent values per exercise. For large histories prefer a Postgres
+    /// RPC returning only the last session per exercise, e.g.:
+    ///
+    ///   create or replace function last_set_values(p_exercise_ids uuid[])
+    ///   returns table (exercise_id uuid, set_index int, weight numeric, reps int)
+    ///   -- DISTINCT ON (we.exercise_id, s.set_index) ordered by w.ended_at desc
+    ///   language sql stable security definer;
+    ///
+    /// Code-side fix (single-pass + cache) is in place; the RPC is the next step
+    /// and is not required for correctness.
     func previousSetValues(forExerciseIds exerciseIds: [UUID]) async -> [UUID: [PreviousSetValues]] {
         let needed = Set(exerciseIds)
         guard !needed.isEmpty else { return [:] }
@@ -509,14 +498,13 @@ final class WorkoutRepository {
     }
 
     private func demoPreviousSetValues(forExerciseId exerciseId: UUID) -> [PreviousSetValues]? {
-        let completed = memWorkouts.values
-            .filter { !$0.isActive }
+        let completed = demo.completedWorkouts()
             .sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
 
         for workout in completed {
-            let instances = (memExercises[workout.id] ?? []).filter { $0.exerciseId == exerciseId }
+            let instances = demo.rawExercises(workoutId: workout.id).filter { $0.exerciseId == exerciseId }
             guard let instance = instances.first else { continue }
-            let values = orderedSetValues(from: memSets[instance.id] ?? [])
+            let values = orderedSetValues(from: demo.rawSets(workoutExerciseId: instance.id))
             if Self.hasMeaningfulValues(values) {
                 return values
             }
@@ -554,7 +542,7 @@ final class WorkoutRepository {
     private func mostRecentCompletedWorkout(routineId: UUID) async -> Workout? {
         let completed: [Workout]
         if isDemo {
-            completed = memWorkouts.values.filter { !$0.isActive && $0.routineId == routineId }
+            completed = demo.completedWorkouts().filter { $0.routineId == routineId }
         } else {
             completed = await service.fetchWorkouts().filter { !$0.isActive && $0.routineId == routineId }
         }

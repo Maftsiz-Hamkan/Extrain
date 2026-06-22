@@ -28,7 +28,11 @@ struct LiveWorkoutView: View {
     @State private var restEndDate: Date?
     @State private var restStartedAt: Date?
     @State private var restExerciseName: String?
+    /// Whether we've already pushed the single "final seconds" Live Activity
+    /// update for the current rest period (the widget otherwise self-counts).
+    @State private var didSignalRestUrgent = false
 
+    private let restUrgentThreshold = 5
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -71,20 +75,33 @@ struct LiveWorkoutView: View {
             .keyboardDoneAccessory()
         }
         .task { await load() }
+        .onDisappear {
+            // End/reconcile the rest Live Activity whenever the live cover is
+            // removed (minimize, finish, discard, dismiss). Backgrounding while
+            // the cover is still presented does NOT fire this, so a legitimate
+            // background rest timer keeps counting down.
+            RestTimerActivityManager.end()
+        }
         .onReceive(timer) { value in
             now = value
-            if let end = restEndDate, let started = restStartedAt, let name = restExerciseName {
-                if value >= end {
-                    skipRest(playCompletionSound: true)
-                } else {
-                    let remaining = max(0, Int(end.timeIntervalSince(value).rounded(.up)))
-                    RestTimerActivityManager.update(
-                        exerciseName: name,
-                        startedAt: started,
-                        endDate: end,
-                        remainingSeconds: remaining
-                    )
-                }
+            guard let end = restEndDate, let started = restStartedAt, let name = restExerciseName else { return }
+            if value >= end {
+                skipRest(playCompletionSound: true)
+                return
+            }
+            // The Live Activity self-counts from endDate (Text/ProgressView
+            // timerInterval), so it needs no per-second push. Send a single
+            // update when entering the final urgent window so the widget can
+            // switch to its red "last seconds" styling.
+            let remaining = max(0, Int(end.timeIntervalSince(value).rounded(.up)))
+            if remaining <= restUrgentThreshold && !didSignalRestUrgent {
+                didSignalRestUrgent = true
+                RestTimerActivityManager.update(
+                    exerciseName: name,
+                    startedAt: started,
+                    endDate: end,
+                    remainingSeconds: remaining
+                )
             }
         }
         .sheet(isPresented: $showExercisePicker) {
@@ -341,18 +358,14 @@ struct LiveWorkoutView: View {
     private func rebuild() async {
         let exercises = await appState.workouts.loadExercises(workoutId: workoutId)
         let sets = await appState.workouts.loadSets(workoutExerciseIds: exercises.map(\.id))
-        let grouped = Dictionary(grouping: sets, by: \.workoutExerciseId)
-        liveExercises = exercises.compactMap { we in
-            guard let exercise = catalog[we.exerciseId] else { return nil }
-            var live = LiveExercise(
-                workoutExercise: we,
-                exercise: exercise,
-                sets: (grouped[we.id] ?? []).sorted { $0.setIndex < $1.setIndex }
-            )
-            live.restSeconds = appState.restSeconds(for: we.exerciseId)
-            applySuggestions(to: &live)
-            return live
-        }
+        liveExercises = LiveExerciseAssembler
+            .assemble(exercises: exercises, sets: sets, catalog: catalog)
+            .map { built in
+                var live = built
+                live.restSeconds = appState.restSeconds(for: live.workoutExercise.exerciseId)
+                applySuggestions(to: &live)
+                return live
+            }
     }
 
     private func refreshCatalogAndRebuild() async {
@@ -474,6 +487,7 @@ struct LiveWorkoutView: View {
         restStartedAt = started
         restEndDate = end
         restExerciseName = exerciseName
+        didSignalRestUrgent = false
         RestTimerActivityManager.start(exerciseName: exerciseName, startedAt: started, endDate: end)
         Haptics.medium()
     }
@@ -484,11 +498,14 @@ struct LiveWorkoutView: View {
         let earliest = started.addingTimeInterval(1)
         restEndDate = max(updated, earliest)
         if let endDate = restEndDate {
+            let remaining = max(0, Int(endDate.timeIntervalSinceNow.rounded(.up)))
+            // User action — push the new endDate and re-arm the urgent signal.
+            didSignalRestUrgent = remaining <= restUrgentThreshold
             RestTimerActivityManager.update(
                 exerciseName: name,
                 startedAt: started,
                 endDate: endDate,
-                remainingSeconds: max(0, Int(endDate.timeIntervalSinceNow.rounded(.up)))
+                remainingSeconds: remaining
             )
         }
     }
@@ -497,6 +514,7 @@ struct LiveWorkoutView: View {
         restEndDate = nil
         restStartedAt = nil
         restExerciseName = nil
+        didSignalRestUrgent = false
         RestTimerActivityManager.end()
         if playCompletionSound {
             RestTimerSound.playCompletion()

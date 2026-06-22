@@ -164,11 +164,7 @@ struct WorkoutHistoryView: View {
         let catalog = Dictionary(uniqueKeysWithValues: appState.exerciseCatalog.map { ($0.id, $0) })
         let exercises = await appState.supabase.fetchWorkoutExercises(workoutId: workout.id)
         let sets = await appState.supabase.fetchSets(workoutExerciseIds: exercises.map(\.id))
-        let grouped = Dictionary(grouping: sets, by: \.workoutExerciseId)
-        liveExercises = exercises.compactMap { we in
-            guard let exercise = catalog[we.exerciseId] else { return nil }
-            return LiveExercise(workoutExercise: we, exercise: exercise, sets: (grouped[we.id] ?? []).sorted { $0.setIndex < $1.setIndex })
-        }
+        liveExercises = LiveExerciseAssembler.assemble(exercises: exercises, sets: sets, catalog: catalog)
         let exerciseIds = liveExercises.map { $0.exercise.id }
         if !exerciseIds.isEmpty {
             previousVolumes = await appState.workouts.previousVolume(

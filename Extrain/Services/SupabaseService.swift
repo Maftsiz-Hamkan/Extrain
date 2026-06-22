@@ -12,6 +12,7 @@
 
 import Foundation
 import Supabase
+import os
 
 enum ExtrainError: LocalizedError {
     case notConfigured
@@ -45,6 +46,11 @@ final class SupabaseService {
 
     var isConfigured: Bool { client != nil }
 
+    /// Shared ISO-8601 formatter for PostgREST date filters. `ISO8601DateFormatter`
+    /// is thread-safe for formatting and expensive to allocate, so it is created
+    /// once rather than per query.
+    private static let iso8601 = ISO8601DateFormatter()
+
     private func isOnline() async -> Bool {
         await MainActor.run { NetworkMonitor.shared.isConnected }
     }
@@ -72,6 +78,12 @@ final class SupabaseService {
     func clearOfflineData() async {
         await cache.clear()
         await syncEngine.clear()
+    }
+
+    /// Force any pending coalesced cache write to disk. Called at safety points
+    /// (scene-background, sign-out) so debounced live-workout edits are durable.
+    func flushCache() async {
+        await cache.flush()
     }
 
     private func requireClient() throws -> SupabaseClient {
@@ -155,7 +167,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchProfile failed: \(error)")
+            AppLog.data.error("fetchProfile failed: \(String(describing: error), privacy: .public)")
             return nil
         }
     }
@@ -193,7 +205,7 @@ final class SupabaseService {
             await cache.replaceExercises(result)
             return result
         } catch {
-            print("[Extrain] fetchExercises failed: \(error)")
+            AppLog.data.error("fetchExercises failed: \(String(describing: error), privacy: .public)")
             let cached = await cache.exercises()
             return cached.isEmpty ? [] : cached
         }
@@ -249,7 +261,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchRoutines failed: \(error)")
+            AppLog.data.error("fetchRoutines failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -283,7 +295,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchRoutineExercises failed: \(error)")
+            AppLog.data.error("fetchRoutineExercises failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -319,7 +331,7 @@ final class SupabaseService {
             await cache.replaceWorkouts(result)
             return result
         } catch {
-            print("[Extrain] fetchWorkouts failed: \(error)")
+            AppLog.data.error("fetchWorkouts failed: \(String(describing: error), privacy: .public)")
             let cached = await cache.workouts()
             return cached
         }
@@ -344,7 +356,7 @@ final class SupabaseService {
             await cache.replaceWorkoutExercises(all)
             return merged
         } catch {
-            print("[Extrain] fetchWorkoutExercises(workoutId:) failed: \(error)")
+            AppLog.data.error("fetchWorkoutExercises(workoutId:) failed: \(String(describing: error), privacy: .public)")
             return cached
         }
     }
@@ -364,7 +376,7 @@ final class SupabaseService {
             }
             return result
         } catch {
-            print("[Extrain] fetchWorkoutExercises(exerciseId:) failed: \(error)")
+            AppLog.data.error("fetchWorkoutExercises(exerciseId:) failed: \(String(describing: error), privacy: .public)")
             return await cache.workoutExercises(exerciseId: exerciseId)
         }
     }
@@ -387,7 +399,7 @@ final class SupabaseService {
             }
             return merged
         } catch {
-            print("[Extrain] fetchSets failed: \(error)")
+            AppLog.data.error("fetchSets failed: \(String(describing: error), privacy: .public)")
             return cached
         }
     }
@@ -406,7 +418,7 @@ final class SupabaseService {
             await cache.replaceWorkoutExercises(merged)
             return merged
         } catch {
-            print("[Extrain] fetchAllWorkoutExercises failed: \(error)")
+            AppLog.data.error("fetchAllWorkoutExercises failed: \(String(describing: error), privacy: .public)")
             return cached
         }
     }
@@ -426,7 +438,7 @@ final class SupabaseService {
             }
             return result
         } catch {
-            print("[Extrain] fetchAllSets failed: \(error)")
+            AppLog.data.error("fetchAllSets failed: \(String(describing: error), privacy: .public)")
             return await cache.allCompletedSets()
         }
     }
@@ -443,7 +455,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchBodyMeasurements failed: \(error)")
+            AppLog.data.error("fetchBodyMeasurements failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -479,7 +491,7 @@ final class SupabaseService {
     /// Food logged in `[from, to)` (half-open interval).
     func fetchFoodEntries(from start: Date, to end: Date) async -> [FoodEntry] {
         guard let client else { return [] }
-        let iso = ISO8601DateFormatter()
+        let iso = Self.iso8601
         do {
             return try await client
                 .from("food_entries")
@@ -490,7 +502,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchFoodEntries failed: \(error)")
+            AppLog.data.error("fetchFoodEntries failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -551,7 +563,7 @@ final class SupabaseService {
                 .map { FoodDiaryDay(date: $0.key, totalCalories: $0.value.calories, entryCount: $0.value.count) }
                 .sorted { $0.date > $1.date }
         } catch {
-            print("[Extrain] fetchFoodDiaryDays failed: \(error)")
+            AppLog.data.error("fetchFoodDiaryDays failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -577,7 +589,7 @@ final class SupabaseService {
             }
             return unique
         } catch {
-            print("[Extrain] fetchRecentFoods failed: \(error)")
+            AppLog.data.error("fetchRecentFoods failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -629,7 +641,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchFavoriteMeals failed: \(error)")
+            AppLog.data.error("fetchFavoriteMeals failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }
@@ -699,7 +711,7 @@ final class SupabaseService {
                 .execute()
                 .value
         } catch {
-            print("[Extrain] fetchExercisePreferences failed: \(error)")
+            AppLog.data.error("fetchExercisePreferences failed: \(String(describing: error), privacy: .public)")
             return []
         }
     }

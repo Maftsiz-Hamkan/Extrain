@@ -18,11 +18,19 @@ extension AppState {
     func syncOfflineData() async {
         guard !isDemoMode, supabase.isConfigured else { return }
         await supabase.syncOfflineChanges()
+        // Remote may now hold newly-synced workouts — invalidate memoized reads.
+        workoutDataVersion += 1
         await refreshPendingOfflineCount()
     }
 
     func refreshPendingOfflineCount() async {
         pendingOfflineMutations = await supabase.pendingOfflineMutations
+    }
+
+    /// Flush debounced cache writes immediately. Wired to scene-background so a
+    /// suspend/terminate can't drop the most recent live-workout edits.
+    func flushPendingData() async {
+        await supabase.flushCache()
     }
 
     func prefetchWorkoutCache() async {

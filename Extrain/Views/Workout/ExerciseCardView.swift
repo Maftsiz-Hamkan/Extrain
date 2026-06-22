@@ -73,7 +73,7 @@ struct ExerciseCardView: View {
     private var effectiveTableWidth: CGFloat {
         if tableWidth > 1 { return tableWidth }
         // Reasonable fallback before the first layout pass.
-        return UIScreen.main.bounds.width - (ExTrainTheme.screenPadding * 2 + ExTrainTheme.cardPadding * 2)
+        return LayoutFallback.contentWidth - (ExTrainTheme.screenPadding * 2 + ExTrainTheme.cardPadding * 2)
     }
 
     var body: some View {

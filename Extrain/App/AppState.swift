@@ -10,9 +10,10 @@ import SwiftUI
 import Observation
 import Supabase
 
-/// Allows driving `.fullScreenCover(item:)` from a UUID.
-extension UUID: @retroactive Identifiable {
-    public var id: UUID { self }
+/// Identifiable wrapper so a workout UUID can drive `.fullScreenCover(item:)`
+/// without a global `@retroactive Identifiable` conformance on `UUID`.
+struct LiveWorkoutRoute: Identifiable, Hashable {
+    let id: UUID
 }
 
 enum AppTab: Int, Hashable, CaseIterable {
@@ -79,6 +80,10 @@ final class AppState {
     var exerciseCatalog: [Exercise] = []
     /// Cached routines for instant list rendering across tabs.
     var routines: [Routine] = []
+    /// Bumped whenever completed-workout data changes (finish/discard/sync).
+    /// Views memoize expensive all-history reads (PRs, stats) against this so
+    /// revisiting a tab without changes skips the full-table fetches.
+    var workoutDataVersion = 0
 
     /// How exercise progress and PRs are displayed across the app.
     var progressMetric: ProgressMetric = {

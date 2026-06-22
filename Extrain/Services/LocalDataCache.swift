@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 struct CachedUserData: Codable, Sendable {
     var workouts: [Workout]
@@ -56,16 +57,40 @@ actor LocalDataCache {
     private var data = CachedUserData()
     private var userId: UUID?
 
+    /// Coalesced-write state. Frequent live-workout edits mark the snapshot dirty
+    /// and schedule a single trailing write instead of rewriting the whole JSON
+    /// snapshot on every mutation. In-memory state is always updated immediately,
+    /// so offline reads see edits without waiting for the flush.
+    private var isDirty = false
+    private var flushTask: Task<Void, Never>?
+    private let flushDebounceNanos: UInt64 = 750_000_000 // 0.75s
+
     func setUserId(_ id: UUID?) {
         guard userId != id else { return }
+        // Don't carry a pending write across a user switch.
+        flushTask?.cancel()
+        flushTask = nil
+        isDirty = false
         userId = id
         data = loadFromDisk() ?? CachedUserData()
     }
 
     func clear() {
+        flushTask?.cancel()
+        flushTask = nil
+        isDirty = false
         data = CachedUserData()
+        let url = cacheFileURL(for: userId)
         userId = nil
-        try? FileManager.default.removeItem(at: cacheFileURL(for: nil))
+        if let url { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Force any pending coalesced write to disk now. Call at safety points:
+    /// workout finish, scene-background, and sign-out.
+    func flush() {
+        flushTask?.cancel()
+        flushTask = nil
+        writeToDisk()
     }
 
     // MARK: - Bulk refresh (after successful remote fetch)
@@ -189,27 +214,54 @@ actor LocalDataCache {
 
     // MARK: - Disk
 
-    private func cacheFileURL(for user: UUID?) -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+    /// Mark the snapshot dirty and schedule a single trailing write. Replaces the
+    /// previous behavior of writing the entire snapshot on every mutation.
+    private func persist() {
+        isDirty = true
+        guard flushTask == nil else { return } // a write is already pending
+        let delay = flushDebounceNanos
+        flushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            await self?.performScheduledFlush()
+        }
+    }
+
+    private func performScheduledFlush() {
+        flushTask = nil
+        writeToDisk()
+    }
+
+    private func writeToDisk() {
+        guard isDirty, let userId, let url = cacheFileURL(for: userId) else { return }
+        isDirty = false
+        data.updatedAt = Date()
+        guard let raw = Self.encodeSnapshot(data) else { return }
+        do {
+            try raw.write(to: url, options: .atomic)
+        } catch {
+            AppLog.cache.error("cache write failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Application Support is the canonical location; fall back to the temporary
+    /// directory if it is somehow unavailable rather than force-unwrapping.
+    private func cacheFileURL(for user: UUID?) -> URL? {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
         let dir = base.appendingPathComponent("ExtrainCache", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            AppLog.cache.error("cache dir create failed: \(error.localizedDescription, privacy: .public)")
+        }
         let name = user.map { $0.uuidString } ?? "guest"
         return dir.appendingPathComponent("\(name).json")
     }
 
     private func loadFromDisk() -> CachedUserData? {
-        guard let userId else { return nil }
-        let url = cacheFileURL(for: userId)
+        guard let userId, let url = cacheFileURL(for: userId) else { return nil }
         guard let raw = try? Data(contentsOf: url) else { return nil }
         return Self.decodeSnapshot(from: raw)
-    }
-
-    private func persist() {
-        guard let userId else { return }
-        data.updatedAt = Date()
-        let url = cacheFileURL(for: userId)
-        guard let raw = Self.encodeSnapshot(data) else { return }
-        try? raw.write(to: url, options: .atomic)
     }
 
     private nonisolated static func encodeSnapshot(_ snapshot: CachedUserData) -> Data? {

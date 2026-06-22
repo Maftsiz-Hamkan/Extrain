@@ -55,8 +55,11 @@ struct MainTabView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appState.minimizedWorkout?.id)
-        .fullScreenCover(item: $appState.liveWorkoutId) { workoutId in
-            LiveWorkoutView(workoutId: workoutId)
+        .fullScreenCover(item: Binding(
+            get: { appState.liveWorkoutId.map(LiveWorkoutRoute.init) },
+            set: { appState.liveWorkoutId = $0?.id }
+        )) { route in
+            LiveWorkoutView(workoutId: route.id)
                 .environment(appState)
         }
         .task { await appState.refreshPendingOfflineCount() }

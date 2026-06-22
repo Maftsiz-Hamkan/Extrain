@@ -24,6 +24,9 @@ struct ProgressHubView: View {
     @State private var measurements: [BodyMeasurement] = []
     @State private var showLogWeight = false
     @State private var isLoading = true
+    /// The `appState.workoutDataVersion` the current data was loaded at, so an
+    /// automatic re-appearance can skip the full-history reads when unchanged.
+    @State private var loadedVersion: Int?
 
     var body: some View {
         NavigationStack {
@@ -49,10 +52,10 @@ struct ProgressHubView: View {
                 .padding(.vertical, 16)
             }
             .toolbar(.hidden, for: .navigationBar)
-            .refreshable { await load() }
-            .task { await load() }
+            .refreshable { await load(force: true) }
+            .task { await load(force: false) }
             .sheet(isPresented: $showLogWeight) {
-                LogWeightSheet { await load() }
+                LogWeightSheet { await load(force: true) }
                     .environment(appState)
                     .presentationDetents([.height(320)])
             }
@@ -115,13 +118,20 @@ struct ProgressHubView: View {
 
     // MARK: - Load
 
-    private func load() async {
+    private func load(force: Bool) async {
+        // Skip the full-history reads (fetchWorkouts + fetchAllWorkoutExercises +
+        // fetchAllSets) when nothing relevant changed since the last load. Pull-
+        // to-refresh and explicit saves pass force: true to bypass the gate.
+        if !force, let loadedVersion, loadedVersion == appState.workoutDataVersion, !workouts.isEmpty {
+            return
+        }
         async let w = appState.supabase.fetchWorkouts()
         async let m = appState.supabase.fetchBodyMeasurements()
         workouts = await w
         stats = WorkoutStats.make(from: workouts)
         measurements = await m
         prs = await computePRs()
+        loadedVersion = appState.workoutDataVersion
         isLoading = false
     }
 

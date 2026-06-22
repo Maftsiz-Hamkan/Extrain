@@ -7,6 +7,7 @@
 
 import Foundation
 import Supabase
+import os
 
 actor OfflineSyncEngine {
 
@@ -22,9 +23,10 @@ actor OfflineSyncEngine {
     }
 
     func clear() {
+        let url = queueFileURL(for: userId)
         queue = []
         userId = nil
-        try? FileManager.default.removeItem(at: queueFileURL(for: nil))
+        if let url { try? FileManager.default.removeItem(at: url) }
     }
 
     func enqueue(_ mutation: OfflineMutation) {
@@ -79,26 +81,39 @@ actor OfflineSyncEngine {
 
     // MARK: - Disk
 
-    private func queueFileURL(for user: UUID?) -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+    /// Application Support is the canonical location; fall back to the temporary
+    /// directory rather than force-unwrapping if it is unavailable.
+    private func queueFileURL(for user: UUID?) -> URL? {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
         let dir = base.appendingPathComponent("ExtrainCache", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            AppLog.sync.error("sync dir create failed: \(error.localizedDescription, privacy: .public)")
+        }
         let name = user.map { $0.uuidString } ?? "guest"
         return dir.appendingPathComponent("\(name)-sync.json")
     }
 
     private func loadFromDisk() -> [OfflineMutation] {
-        guard let userId else { return [] }
-        let url = queueFileURL(for: userId)
+        guard let userId, let url = queueFileURL(for: userId) else { return [] }
         guard let raw = try? Data(contentsOf: url) else { return [] }
         return Self.decodeQueue(from: raw)
     }
 
+    /// Persisted on every enqueue/replay. This is correctness-critical for
+    /// offline replay and intentionally NOT debounced (mutations are far less
+    /// frequent than per-keystroke cache edits, and a lost queue entry would
+    /// silently drop a write).
     private func persist() {
-        guard let userId else { return }
-        let url = queueFileURL(for: userId)
+        guard let userId, let url = queueFileURL(for: userId) else { return }
         guard let raw = Self.encodeQueue(queue) else { return }
-        try? raw.write(to: url, options: .atomic)
+        do {
+            try raw.write(to: url, options: .atomic)
+        } catch {
+            AppLog.sync.error("sync queue write failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private nonisolated static func encodeQueue(_ queue: [OfflineMutation]) -> Data? {

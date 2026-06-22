@@ -81,7 +81,7 @@ private struct SwipeToDeleteRepresentable<Content: View>: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: SwipeRowUIView, context: Context) -> CGSize? {
-        let width = proposal.width ?? UIScreen.main.bounds.width - (ExTrainTheme.screenPadding * 2)
+        let width = proposal.width ?? LayoutFallback.contentWidth - (ExTrainTheme.screenPadding * 2)
         let height = uiView.fittingHeight(for: width)
         return CGSize(width: width, height: height)
     }
@@ -290,7 +290,7 @@ private final class SwipeRowUIView: UIView, UIGestureRecognizerDelegate {
         guard contentView != nil else {
             return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
         }
-        let width = bounds.width > 1 ? bounds.width : UIScreen.main.bounds.width - (ExTrainTheme.screenPadding * 2)
+        let width = bounds.width > 1 ? bounds.width : LayoutFallback.contentWidth - (ExTrainTheme.screenPadding * 2)
         let height = fittingHeight(for: width)
         return CGSize(width: UIView.noIntrinsicMetric, height: height)
     }

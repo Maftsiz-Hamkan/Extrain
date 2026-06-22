@@ -5,6 +5,7 @@
 
 import ActivityKit
 import Foundation
+import os
 
 enum RestTimerActivityManager {
 
@@ -12,9 +13,7 @@ enum RestTimerActivityManager {
 
     static func start(exerciseName: String, startedAt: Date, endDate: Date) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            #if DEBUG
-            print("RestTimerActivity: Live Activities disabled in Settings")
-            #endif
+            AppLog.activity.info("Live Activities disabled in Settings")
             return
         }
         end()
@@ -37,7 +36,7 @@ enum RestTimerActivityManager {
         guard let activity = current else { return }
         current = nil
         Task {
-            await activity.end(using: nil, dismissalPolicy: .immediate)
+            await activity.end(activity.content, dismissalPolicy: .immediate)
         }
     }
 
@@ -64,9 +63,7 @@ enum RestTimerActivityManager {
                     pushType: nil
                 )
             } catch {
-                #if DEBUG
-                print("RestTimerActivity start failed: \(error)")
-                #endif
+                AppLog.activity.error("rest timer activity start failed: \(String(describing: error), privacy: .public)")
             }
             return
         }
